@@ -434,8 +434,8 @@ def wait_for_game(expected_window: str, duration_ms: int) -> None:
         time.sleep(min(0.01, remaining))
 
 
-def target_pointer(expected_window: str, step: dict, expected_hwnd: int) -> None:
-    """Map coordinates from the latest bridge image into the same game client."""
+def pointer_coordinates(expected_window: str, step: dict, expected_hwnd: int) -> tuple[int, int]:
+    """Validate the observed viewport and map image pixels without sending input."""
     require_target(expected_window)
     hwnd, region = foreground_client_region()
     if (last_view is None or hwnd != expected_hwnd or hwnd != last_view["hwnd"]
@@ -445,6 +445,11 @@ def target_pointer(expected_window: str, step: dict, expected_hwnd: int) -> None
         raise ValueError("Observe the current game image before targeting; its window or dimensions changed.")
     x = region["left"] + round(step["pointer_x"] * (region["width"] - 1) / (step["view_width"] - 1))
     y = region["top"] + round(step["pointer_y"] * (region["height"] - 1) / (step["view_height"] - 1))
+    return x, y
+
+
+def target_pointer(expected_window: str, step: dict, expected_hwnd: int) -> None:
+    x, y = pointer_coordinates(expected_window, step, expected_hwnd)
     pyautogui.failSafeCheck()
     pyautogui.moveTo(x, y)
     # Let at least a few game frames consume the new pointer before clicking.
@@ -460,6 +465,8 @@ def execute_step(expected_window: str, step: dict, expected_hwnd: int) -> dict:
         raise ValueError("The foreground game window changed; no further action was sent.")
     if step["sprint"] and profile_name == "pointer_mode":
         raise ValueError("Pointer Mode does not use Camera Mode's Ctrl+W sprint. Use sprint=false.")
+    if step["pointer_x"] is not None:
+        pointer_coordinates(expected_window, step, expected_hwnd)
     pyautogui.failSafeCheck()
     if step["slot"] is not None:
         tap_key(expected_window, str(step["slot"]), 140)
@@ -479,6 +486,8 @@ def execute_step(expected_window: str, step: dict, expected_hwnd: int) -> dict:
     if mouse_button is not None:
         require_target(expected_window)
         pyautogui.failSafeCheck()
+        if step["pointer_x"] is not None:
+            pointer_coordinates(expected_window, step, expected_hwnd)
         held_buttons.add(mouse_button)
         try:
             pyautogui.mouseDown(button=mouse_button)
@@ -575,6 +584,9 @@ def play_sequence(expected_window: str, steps: list[dict[str, Any]]) -> CallTool
         if profile_name == "pointer_mode" and any(step["sprint"] for step in prepared):
             raise ValueError("Use sprint=false for every Pointer Mode action; no input was sent.")
         hwnd, _ = foreground_client_region()
+        for step in prepared:
+            if step["pointer_x"] is not None:
+                pointer_coordinates(expected_window, step, hwnd)
         results = []
         attempted_step = None
         try:

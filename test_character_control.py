@@ -3,9 +3,65 @@
 import ctypes
 import struct
 import unittest
+from contextlib import ExitStack
 from unittest.mock import Mock, patch
 
 import game_input_mcp as bridge
+
+
+class PointerPreflightTests(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.region = {"left": 30, "top": 20, "width": 1280, "height": 720}
+        stack.enter_context(patch.object(bridge, "last_view", {
+            "hwnd": 7, "region": dict(self.region),
+            "image_width": 1280, "image_height": 720,
+        }))
+        stack.enter_context(patch.object(bridge, "require_target", return_value="Pointer Mode"))
+        stack.enter_context(patch.object(
+            bridge, "foreground_client_region", side_effect=lambda: (7, dict(self.region))))
+        self.effects = {}
+        for name in ("tap_key", "control_character", "wait_for_game",
+                     "send_relative_mouse", "release_all_inputs", "capture_result"):
+            self.effects[name] = stack.enter_context(patch.object(bridge, name))
+        for name in ("failSafeCheck", "moveTo", "mouseDown", "mouseUp"):
+            self.effects[name] = stack.enter_context(patch.object(bridge.pyautogui, name))
+        self.pointer = {"pointer_x": 100, "pointer_y": 100, "view_width": 1280,
+                        "view_height": 720, "button": "left"}
+
+    def execute(self, **options):
+        step = bridge.validate_step_options({**self.pointer, "settle_ms": 0, **options})
+        return bridge.execute_step("Pointer Mode", step, 7)
+
+    def test_mismatched_view_prevents_earlier_inputs_in_the_same_step(self):
+        with self.assertRaisesRegex(ValueError, "Observe the current game image"):
+            self.execute(view_height=721, slot=2, tap="e", keys=["w"])
+        for effect in self.effects.values():
+            effect.assert_not_called()
+
+    def test_mismatched_view_in_later_step_prevents_all_sequence_inputs(self):
+        with self.assertRaisesRegex(ValueError, "Observe the current game image"):
+            bridge.play_sequence("Pointer Mode", [
+                {"slot": 2}, {**self.pointer, "view_height": 721},
+            ])
+        for effect in self.effects.values():
+            effect.assert_not_called()
+
+    def test_resize_while_pointer_settles_prevents_click(self):
+        self.effects["wait_for_game"].side_effect = lambda *_: self.region.update(height=721)
+        with self.assertRaisesRegex(ValueError, "Observe the current game image"):
+            self.execute()
+        self.effects["moveTo"].assert_called_once()
+        self.effects["mouseDown"].assert_not_called()
+        self.effects["mouseUp"].assert_not_called()
+        self.effects["send_relative_mouse"].assert_not_called()
+
+    def test_unchanged_view_preserves_the_click(self):
+        self.execute()
+        self.effects["moveTo"].assert_called_once_with(130, 120)
+        self.effects["mouseDown"].assert_called_once_with(button="left")
+        self.effects["mouseUp"].assert_called_once_with(button="left")
 
 
 class CharacterControlTests(unittest.TestCase):

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6-preview
+
+- Pointer steps and sequences reject a mismatched window or image size before
+  sending input. The viewport is checked again before moving or clicking the
+  pointer. If the window moves or resizes, take a fresh bridge image before
+  targeting it again.
+
 ## 0.1.5-preview
 
 - Observation-only steps now honor the render wait before the screenshot.
