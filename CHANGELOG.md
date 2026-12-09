@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Optional controller:** `connect_gamepad` and `gamepad_step` drive a virtual
+  Xbox 360 controller through `vgamepad` (ViGEmBus on Windows, uinput on Linux),
+  installed separately from `requirements-gamepad.txt`. Each step holds sticks,
+  triggers and up to 4 buttons for at most 2 seconds while the game is in front,
+  then returns to neutral; `release_all_inputs` also resets it. The Guide button
+  is not offered. Verified with mocks only so far.
 - **Reflex mode:** `reflex_follow` reacts up to 60 times a second for one goal
   of at most 2 seconds. It keeps a colour picked from the latest image centred
   with the camera or under the pointer, can hold movement keys, and can stop
