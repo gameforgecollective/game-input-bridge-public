@@ -145,7 +145,9 @@ class GitLearningExchange:
                         if len(encoded.encode("utf-8")) > MAX_FILE_BYTES:
                             raise ValueError("Local record exceeds the exchange file size limit.")
                         if target.exists():
-                            if json.loads(target.read_text(encoding="utf-8")) != item:
+                            # The helper name is a label and may change; the lesson itself may not.
+                            # A renamed helper keeps its earlier records under the old name.
+                            if json.loads(target.read_text(encoding="utf-8")).get("record") != item["record"]:
                                 raise ValueError("Immutable published record differs; no overwrite performed.")
                         else:
                             pending.append((target, encoded))
