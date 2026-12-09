@@ -2,9 +2,10 @@
 
 **Bounded controls. Useful feedback. Learning that stays yours.**
 
-Game Input Bridge is a local Windows MCP server for assistants and developers
-testing keyboard-and-mouse interaction. Send a short action, inspect the returned
-view, and keep a record of what actually worked.
+Game Input Bridge lets an AI assistant play video games on your Windows PC
+without you touching the keyboard or mouse. It is a local MCP server: the
+assistant sends a short action, inspects the returned view, and keeps a record
+of what actually worked.
 
 This is a **public testing preview**. It ships with an empty learning journal,
 neutral examples and optional sharing turned off.
