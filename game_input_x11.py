@@ -128,7 +128,7 @@ def active_window_title() -> str:
 
 def foreground_client_region() -> tuple[int, dict[str, int]]:
     def read(connection):
-        from Xlib import X
+        from Xlib import X  # _call connects first, which checks the session
         window = _focused_window(connection)
         if window is None:
             raise OSError("Cannot locate the foreground game client area.")
@@ -146,6 +146,7 @@ def foreground_client_region() -> tuple[int, dict[str, int]]:
 
 
 def keycode_for(key: str) -> int:
+    _connection()  # refuse unsupported sessions before touching Xlib
     from Xlib import XK
     symbol = XK.string_to_keysym(KEY_SYMBOLS.get(key, key))
     if not symbol:
@@ -160,9 +161,9 @@ def keycode_for(key: str) -> int:
 
 
 def send_key(key: str, *, up: bool) -> None:
+    code = keycode_for(key)
     from Xlib import X
     from Xlib.ext import xtest
-    code = keycode_for(key)
 
     def send(connection):
         xtest.fake_input(connection, X.KeyRelease if up else X.KeyPress, code)
@@ -171,6 +172,7 @@ def send_key(key: str, *, up: bool) -> None:
 
 
 def send_relative_motion(dx: int, dy: int) -> None:
+    _connection()  # refuse unsupported sessions before touching Xlib
     from Xlib import X
     from Xlib.ext import xtest
 

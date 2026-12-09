@@ -45,10 +45,15 @@ class SessionCheckTests(unittest.TestCase):
             self.assertIsNone(x11.session_problem())
 
     def test_refused_session_sends_nothing(self):
+        # Runs without python-xlib too: the session is checked before Xlib is imported.
         x11._reset_connection()
         with patch.dict(os.environ, {"XDG_SESSION_TYPE": "wayland", "DISPLAY": ":0"}):
             with self.assertRaisesRegex(OSError, "Wayland"):
                 x11.send_key("w", up=False)
+            with self.assertRaisesRegex(OSError, "Wayland"):
+                x11.send_relative_motion(5, 0)
+            with self.assertRaisesRegex(OSError, "Wayland"):
+                x11.foreground_client_region()
 
 
 @unittest.skipUnless(HAS_XLIB, "python-xlib is installed with pyautogui on Linux")
