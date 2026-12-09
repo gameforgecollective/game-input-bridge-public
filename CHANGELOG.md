@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- README states plainly what the bridge does, which kinds of games suit it and
+  that automated input in online games can break terms of service or trigger
+  anti-cheat.
+- The offline test suite loads on macOS and Linux without pyautogui or Windows
+  APIs; checks of the exact Windows input layout are skipped there.
+
 ## 0.1.6-preview
 
 - Pointer steps and sequences reject a mismatched window or image size before

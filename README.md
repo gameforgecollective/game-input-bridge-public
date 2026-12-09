@@ -2,10 +2,11 @@
 
 **Bounded controls. Useful feedback. Learning that stays yours.**
 
-Game Input Bridge lets an AI assistant play video games on your Windows PC
-without you touching the keyboard or mouse. It is a local MCP server: the
+Game Input Bridge lets an AI assistant control games on your Windows PC through
+short, supervised keyboard and mouse actions. It is a local MCP server: the
 assistant sends a short action, inspects the returned view, and keeps a record
-of what actually worked.
+of what actually worked. How well a game gets played depends on the assistant
+you connect; the bridge supplies the controls and the view.
 
 This is a **public testing preview**. It ships with an empty learning journal,
 neutral examples and optional sharing turned off.
@@ -28,6 +29,22 @@ neutral examples and optional sharing turned off.
 The bridge supplies tools and a journal. Your assistant interprets the view and
 records the lesson; the bridge does not independently learn from video or plan
 routes. Input delivery alone does not prove that the intended action happened.
+
+## What it suits
+
+Every step is an action, a fresh screenshot and a pause while the assistant
+decides what to do next, so expect seconds per step, not frames.
+
+- **Good fit:** turn-based and strategy games, puzzles, card games, menus,
+  settings screens and slow exploration.
+- **Poor fit:** anything that needs fast reactions, such as shooters,
+  platformers, racing, rhythm and fighting games.
+- **The game must stay in front.** Input goes only to the expected foreground
+  window, so the PC is busy while the assistant plays.
+
+> **Online games:** automated input can break a game's terms of service, and
+> anti-cheat systems may flag or ban the account. Use the bridge with
+> single-player or offline games, or where the game's rules allow automation.
 
 ## Quick start
 
@@ -142,7 +159,9 @@ does not establish that it works on your computer.
 ## Testing
 
 The automated suite uses synthetic records, mocked input and temporary local Git
-repositories. It does not send controls to your desktop.
+repositories. It does not send controls to your desktop. The Windows input and
+capture calls are mocked, so the suite also runs on macOS and Linux; tests that
+check the exact Windows input layout are skipped there.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -v

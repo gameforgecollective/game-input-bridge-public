@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import offline_stubs  # noqa: F401  (must load before the bridge)
 import game_input_mcp as bridge
 from game_learning import LearningStore
 

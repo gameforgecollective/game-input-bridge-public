@@ -1,11 +1,13 @@
 """Coordinated game-input checks with fake native I/O; no real keys are sent."""
 
 import ctypes
+from ctypes import wintypes
 import struct
 import unittest
 from contextlib import ExitStack
 from unittest.mock import Mock, patch
 
+import offline_stubs  # noqa: F401  (must load before the bridge)
 import game_input_mcp as bridge
 
 
@@ -112,6 +114,7 @@ class CharacterControlTests(unittest.TestCase):
         self.assertTrue(callable(getattr(bridge, "control_character", None)), "Coordinated movement is not implemented")
         return bridge.control_character("Camera Mode", **kwargs)
 
+    @unittest.skipUnless(ctypes.sizeof(wintypes.LONG) == 4, "checks the Windows SendInput layout")
     def test_sprint_and_look_happen_while_both_keys_are_held(self):
         result = self.control(keys=["W", "ctrl"], dx=60, dy=-30, duration_ms=60)
         self.assertTrue(self.moves)
