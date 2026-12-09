@@ -1,11 +1,16 @@
 """Regression checks for game camera input; no input reaches the desktop."""
 
 import ctypes
+from ctypes import wintypes
 import struct
 import unittest
 from unittest.mock import Mock, patch
 
+import offline_stubs  # noqa: F401  (must load before the bridge)
 import game_input_mcp as bridge
+
+# These tests drive the Windows input path with a mocked user32 on any OS.
+bridge.IS_LINUX = False
 
 
 class RelativeCameraInputTests(unittest.TestCase):
@@ -30,6 +35,7 @@ class RelativeCameraInputTests(unittest.TestCase):
         self.cursor_patch.start()
         self.addCleanup(self.cursor_patch.stop)
 
+    @unittest.skipUnless(ctypes.sizeof(wintypes.LONG) == 4, "checks the Windows SendInput layout")
     def test_camera_uses_signed_relative_input_with_correct_native_layout(self):
         result = bridge.move_mouse("Camera Mode", 57, -23, 35)
         self.assertTrue(self.packets, "No relative mouse events were sent")

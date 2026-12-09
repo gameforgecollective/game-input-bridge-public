@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+- **Reflex mode:** `reflex_follow` reacts up to 60 times a second for one goal
+  of at most 2 seconds. It keeps a colour picked from the latest image centred
+  with the camera or under the pointer, can hold movement keys, and can stop
+  when the view goes still. Each frame checks focus and the emergency stop;
+  camera turns are capped at 60 per frame and 2400 per goal; keys are always released.
+  Results include `centre_crossings` and a `gain_hint`. See
+  [reflex mode](docs/reflex-mode.md).
+- **Smaller images:** `view_max_width` on `play_step`, `play_sequence` and
+  `reflex_follow` returns images from 320 to 1280 pixels wide.
+- Screen capture uses `mss.MSS` where available, as `mss.mss` is deprecated.
+- **Click-and-drag:** `drag_to_x`/`drag_to_y` with `drag_ms` hold a mouse
+  button from the aimed point to a second point in the latest image, with
+  focus checks throughout and release on error.
+- **Scroll wheel:** `scroll` sends up to 10 wheel clicks, only while the
+  pointer is over the game, because wheel input follows the pointer.
+- **Zoom:** `zoom_view` returns a sharp, enlarged image of part of the latest
+  view without sending input. Aiming keeps using full-image coordinates.
+- **Window matching:** `expected_window` needs at least 3 characters, so very
+  short text cannot match unrelated windows. The README explains matching a
+  stable part of titles that change while a game runs.
+- Linux support for X11 desktop sessions. Focus, window area, keys and relative
+  camera motion go through the X server (XTEST), with the same foreground
+  checks, hold limits and release-on-error behavior as Windows. Wayland
+  sessions are refused with an explanation. `inspect_active_window` reports the
+  platform and how input is delivered.
+- On Linux the bridge no longer exits at startup when `tkinter` is missing, and
+  explains a missing desktop display instead of failing with `KeyError`.
+- When focus is lost partway through a held key, click or render wait, the error
+  now says input may already have taken effect, instead of "no input was sent".
+- Added a [Linux field test](docs/linux-field-test.md) record: chess moves and
+  menus in XBoard, Minesweeper clicks, and exact camera motion and key chords in
+  an SDL window that grabs the mouse like a 3D game.
+- The JavaScript client finds `.venv/bin/python` on macOS and Linux.
+- A live Linux test sends real keys, mouse motion and a capture to an
+  xterm on a private virtual display when `Xvfb` and `xterm` are installed.
+- README states plainly what the bridge does, which kinds of games suit it and
+  that automated input in online games can break terms of service or trigger
+  anti-cheat.
+- The offline test suite loads on macOS and Linux without pyautogui or Windows
+  APIs; checks of the exact Windows input layout are skipped there.
+
 ## 0.1.6-preview
 
 - Pointer steps and sequences reject a mismatched window or image size before

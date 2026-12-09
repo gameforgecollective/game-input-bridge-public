@@ -122,7 +122,11 @@ STEP_DEFAULTS = {
     "button": None, "click_ms": 140, "slot": None, "settle_ms": 200,
     "turn_first": False, "turn_ms": 140, "tap": None, "tap_ms": 140,
     "pointer_x": None, "pointer_y": None, "view_width": None, "view_height": None,
+    "scroll": None, "drag_to_x": None, "drag_to_y": None, "drag_ms": 300,
 }
+MAX_SCROLL_CLICKS = 10
+SCROLL_CLICK_MS = 20
+MIN_WINDOW_MATCH = 3
 MAX_SEQUENCE_STEPS = 3
 MAX_SEQUENCE_MS = 8000
 
@@ -134,7 +138,7 @@ def validate_step_options(options: dict) -> dict:
     result = {**STEP_DEFAULTS, **options}
     result["keys"] = validate_movement_keys(result["keys"])
     result["dx"], result["dy"] = validate_mouse_delta(result["dx"], result["dy"])
-    for field in ("duration_ms", "click_ms", "turn_ms", "tap_ms"):
+    for field in ("duration_ms", "click_ms", "turn_ms", "tap_ms", "drag_ms"):
         result[field] = validate_duration_ms(result[field])
     for field in ("sprint", "turn_first"):
         if not isinstance(result[field], bool):
@@ -163,7 +167,24 @@ def validate_step_options(options: dict) -> dict:
             raise ValueError("The pointer target must stay inside the game image.")
         if result["dx"] or result["dy"]:
             raise ValueError("Use either pointer targeting or relative camera movement in an action.")
+    drag_fields = (result["drag_to_x"], result["drag_to_y"])
+    if any(value is not None for value in drag_fields):
+        if any(isinstance(value, bool) or not isinstance(value, int) for value in drag_fields):
+            raise ValueError("A drag needs integer drag_to_x and drag_to_y.")
+        if result["pointer_x"] is None:
+            raise ValueError("A drag starts at pointer_x/pointer_y; give the start point too.")
+        if not 0 <= result["drag_to_x"] < result["view_width"] or not 0 <= result["drag_to_y"] < result["view_height"]:
+            raise ValueError("The drag target must stay inside the game image.")
+        result["button"] = result["button"] or "left"
+    scroll = result["scroll"]
+    if scroll is not None:
+        if isinstance(scroll, bool) or not isinstance(scroll, int) or not 1 <= abs(scroll) <= MAX_SCROLL_CLICKS:
+            raise ValueError(f"scroll must be a whole number of wheel clicks from -{MAX_SCROLL_CLICKS} to {MAX_SCROLL_CLICKS}, not zero.")
     return result
+
+
+def is_drag(step: dict) -> bool:
+    return step["drag_to_x"] is not None
 
 
 def step_budget_ms(step: dict) -> int:
@@ -171,7 +192,11 @@ def step_budget_ms(step: dict) -> int:
     budget = step["duration_ms"] if step["keys"] or step["dx"] or step["dy"] else 0
     if step["turn_first"] and step["keys"] and (step["dx"] or step["dy"]):
         budget += step["turn_ms"]
-    budget += step["click_ms"] if step["button"] is not None else 0
+    if is_drag(step):
+        budget += step["drag_ms"]
+    elif step["button"] is not None:
+        budget += step["click_ms"]
+    budget += SCROLL_CLICK_MS * abs(step["scroll"]) if step["scroll"] is not None else 0
     budget += step["tap_ms"] if step["tap"] is not None else 0
     budget += 140 if step["slot"] is not None else 0
     budget += 60 if step["pointer_x"] is not None else 0
@@ -203,6 +228,9 @@ def validate_target(expected_window: str, active_window: str) -> bool:
     active = str(active_window).strip()
     if not expected:
         raise ValueError("Provide the expected game window title.")
+    if len(expected) < MIN_WINDOW_MATCH:
+        raise ValueError(f"Use at least {MIN_WINDOW_MATCH} characters of the game window title; "
+                         "shorter text could match unrelated windows. No input was sent.")
     if not active or expected.casefold() not in active.casefold():
         raise ValueError("The active window does not match the requested game window; no input was sent.")
     return True
