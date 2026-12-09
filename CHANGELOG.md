@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Linux support for X11 desktop sessions. Focus, window area, keys and relative
+  camera motion go through the X server (XTEST), with the same foreground
+  checks, hold limits and release-on-error behavior as Windows. Wayland
+  sessions are refused with an explanation. `inspect_active_window` reports the
+  platform and how input is delivered.
+- On Linux the bridge no longer exits at startup when `tkinter` is missing, and
+  explains a missing desktop display instead of failing with `KeyError`.
+- The JavaScript client finds `.venv/bin/python` on macOS and Linux.
+- A live Linux test sends real keys, mouse motion and a capture to an
+  xterm on a private virtual display when `Xvfb` and `xterm` are installed.
 - README states plainly what the bridge does, which kinds of games suit it and
   that automated input in online games can break terms of service or trigger
   anti-cheat.

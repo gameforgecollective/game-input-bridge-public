@@ -10,6 +10,9 @@ from unittest.mock import Mock, patch
 import offline_stubs  # noqa: F401  (must load before the bridge)
 import game_input_mcp as bridge
 
+# These tests drive the Windows input path with a mocked user32 on any OS.
+bridge.IS_LINUX = False
+
 
 class PointerPreflightTests(unittest.TestCase):
     def setUp(self):

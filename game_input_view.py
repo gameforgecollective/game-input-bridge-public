@@ -2,12 +2,17 @@
 
 import ctypes
 import io
+import sys
 from ctypes import wintypes
 
 from mcp.server.fastmcp import Image
 
 
 def foreground_client_region() -> tuple[int, dict[str, int]]:
+    """Return the foreground window id and its client area in desktop pixels."""
+    if sys.platform.startswith("linux"):
+        import game_input_x11
+        return game_input_x11.foreground_client_region()
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.GetForegroundWindow.restype = wintypes.HWND
     user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]

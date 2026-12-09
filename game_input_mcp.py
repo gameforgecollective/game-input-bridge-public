@@ -4,13 +4,29 @@ import ctypes
 import json
 import os
 import sqlite3
+import sys
 import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
 from typing import Any, Literal
 
-import pyautogui
+IS_LINUX = sys.platform.startswith("linux")
+
+if IS_LINUX and "mouseinfo" not in sys.modules:
+    try:
+        import tkinter  # noqa: F401
+    except ImportError:
+        # pyautogui imports mouseinfo, which exits the process when tkinter is
+        # missing. The bridge never uses MouseInfo, so make it a plain ImportError.
+        sys.modules["mouseinfo"] = None
+
+try:
+    import pyautogui
+except KeyError as error:  # pyautogui's X11 backend reads DISPLAY on import
+    raise RuntimeError("Game Input Bridge needs a graphical desktop session; DISPLAY is not set.") from error
+
+import game_input_x11
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 
@@ -54,6 +70,7 @@ mcp = FastMCP("Game Input Bridge", instructions=(
     "origin PC; check local bindings/state before using them. Foreground inspection "
     "uses cached shared knowledge without networking."
 ))
+RELATIVE_MOUSE_BACKEND = "xtest_relative" if IS_LINUX else "sendinput_relative"
 input_lock = threading.RLock()
 held_keys: set[str] = set()
 held_key_backends: dict[str, str] = {}
@@ -96,6 +113,10 @@ def send_keyboard_key(key: str, *, up: bool, backend: str) -> None:
         return
     if backend != "sendinput_scancode":
         raise ValueError("Unknown keyboard backend.")
+    if IS_LINUX:
+        # XTest sends the key's physical keycode, the X11 match for a scan code.
+        game_input_x11.send_key(key, up=up)
+        return
     # All keys reaching this function have passed the existing allowlist.
     virtual_key = pyautogui.platformModule.keyboardMapping[key] & 0xff
     user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -126,10 +147,11 @@ def send_relative_mouse(
     """Insert relative input events, rather than repositioning the desktop cursor."""
     if dx == 0 and dy == 0 and not wait_when_still:
         return 0
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    send_input = user32.SendInput
-    send_input.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
-    send_input.restype = wintypes.UINT
+    if not IS_LINUX:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        send_input = user32.SendInput
+        send_input.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
+        send_input.restype = wintypes.UINT
     steps = max(1, (duration_ms + 9) // 10)
     previous_x = previous_y = sent = 0
     started = time.perf_counter()
@@ -142,7 +164,13 @@ def send_relative_mouse(
         next_x = round(dx * progress)
         next_y = round(dy * progress)
         step_x, step_y = next_x - previous_x, next_y - previous_y
-        if step_x or step_y:
+        if (step_x or step_y) and IS_LINUX:
+            try:
+                game_input_x11.send_relative_motion(step_x, step_y)
+            except Exception as error:
+                raise OSError(f"XTest rejected relative mouse movement after {sent} events; camera movement was not verified.") from error
+            sent += 1
+        elif step_x or step_y:
             # Some captured cameras require plain relative MOVE. Preserve the
             # existing NOCOALESCE delivery unless plain mode is selected.
             flags = 0x0001 if relative_mouse_mode_for_window(title) == "plain" else 0x2001
@@ -182,6 +210,8 @@ def release_movement_keys(keys: list[str]) -> None:
 
 
 def active_window_title() -> str:
+    if IS_LINUX:
+        return game_input_x11.active_window_title()
     user32 = ctypes.windll.user32
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
@@ -190,6 +220,18 @@ def active_window_title() -> str:
     buffer = ctypes.create_unicode_buffer(length + 1)
     user32.GetWindowTextW(hwnd, buffer, len(buffer))
     return buffer.value
+
+
+def platform_report(problem: str | None = None) -> dict[str, Any]:
+    """Describe how this OS delivers input; configuration only, nothing is sent."""
+    if IS_LINUX:
+        return {"os": "linux", "display_server": "x11", "supported": problem is None,
+                "problem": problem, "keyboard": "xtest_keycode",
+                "relative_mouse": RELATIVE_MOUSE_BACKEND,
+                "notice": "keyboard_backend and relative_mouse_mode settings select Windows "
+                          "delivery methods; on X11 every key uses XTest keycodes."}
+    return {"os": "windows", "supported": True, "problem": None,
+            "relative_mouse": RELATIVE_MOUSE_BACKEND}
 
 
 def require_target(expected_window: str) -> str:
@@ -205,8 +247,10 @@ def inspect_active_window() -> dict[str, Any]:
     input_ready is window metadata, not permission to play. Lessons are reported
     evidence, not executable instructions. Obtain a fresh game image before input.
     """
-    title = active_window_title()
+    platform_problem = game_input_x11.session_problem() if IS_LINUX else None
+    title = "" if platform_problem else active_window_title()
     result = {"title": title, "input_ready": bool(title), "learning_system": None,
+              "platform": platform_report(platform_problem),
               "control_settings": control_settings_for_window(title)}
     try:
         game = learning_game(title)
@@ -373,7 +417,7 @@ def move_mouse(expected_window: str, dx: int, dy: int, duration_ms: int = 120) -
         sent = send_relative_mouse(expected_window, x, y, duration)
     return {
         "window": title, "dx": x, "dy": y, "moved": bool(sent),
-        "backend": "sendinput_relative", "events_sent": sent,
+        "backend": RELATIVE_MOUSE_BACKEND, "events_sent": sent,
         "camera_motion_verified": False,
     }
 
@@ -416,7 +460,7 @@ def control_character(
     return {
         "window": title, "keys": normalized, "held_ms": duration,
         "dx": x, "dy": y, "smooth": smooth, "released": True,
-        "backend": "sendinput_relative", "events_sent": sent,
+        "backend": RELATIVE_MOUSE_BACKEND, "events_sent": sent,
         "profile": profile_name, "keyboard_backend": backend,
         "camera_motion_verified": False,
     }

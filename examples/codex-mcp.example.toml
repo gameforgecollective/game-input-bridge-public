@@ -3,3 +3,7 @@
 [mcp_servers.game_input_bridge]
 command = "C:/Projects/game-input-bridge-public/.venv/Scripts/python.exe"
 args = ["C:/Projects/game-input-bridge-public/game_input_mcp.py"]
+
+# On Linux, point at the virtual environment's bin/python instead:
+# command = "/home/you/game-input-bridge-public/.venv/bin/python"
+# args = ["/home/you/game-input-bridge-public/game_input_mcp.py"]

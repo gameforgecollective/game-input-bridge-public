@@ -2,7 +2,7 @@
 
 **Bounded controls. Useful feedback. Learning that stays yours.**
 
-Game Input Bridge lets an AI assistant control games on your Windows PC through
+Game Input Bridge lets an AI assistant control games on your Windows or Linux PC through
 short, supervised keyboard and mouse actions. It is a local MCP server: the
 assistant sends a short action, inspects the returned view, and keeps a record
 of what actually worked. How well a game gets played depends on the assistant
@@ -48,11 +48,12 @@ decides what to do next, so expect seconds per step, not frames.
 
 ## Quick start
 
-You need Windows with an interactive desktop and Python **3.12 recommended**
-(3.10 or newer supported by the source). Git is needed to clone this repository
-and run the exchange tests. Node.js is optional for the JavaScript client.
+You need Windows, or Linux with an X11 desktop session (see
+[Linux notes](#linux-notes)), and Python **3.12 recommended** (3.10 or newer
+supported by the source). Git is needed to clone this repository and run the
+exchange tests. Node.js is optional for the JavaScript client.
 
-Open PowerShell in a new working folder:
+**Windows:** open PowerShell in a new working folder:
 
 ```powershell
 git clone https://github.com/gameforgecollective/game-input-bridge-public.git
@@ -61,12 +62,39 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-mcp.txt
 ```
 
+**Linux:** open a terminal inside your X11 desktop session:
+
+```bash
+git clone https://github.com/gameforgecollective/game-input-bridge-public.git
+cd game-input-bridge-public
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-mcp.txt
+```
+
 Add the server to your MCP client using the structure in
 [examples/codex-mcp.example.toml](examples/codex-mcp.example.toml). Replace its
-example paths with your checkout's absolute paths and keep your other settings.
+example paths with your checkout's absolute paths (on Linux the interpreter is
+`.venv/bin/python`) and keep your other settings.
 The server needs no API key and communicates through local stdio.
 
 Reconnect your MCP client after updating the server.
+
+## Linux notes
+
+- **X11 only.** The bridge reads the focused window and sends input through the
+  X server's XTEST extension. Wayland sessions do not let one program read
+  another's focus or send it input, so the bridge refuses them and
+  `inspect_active_window` explains why. Most distributions offer an X11 session
+  at the login screen, such as "GNOME on Xorg" or "Plasma (X11)".
+- **Keys** are sent as physical keycodes, which suits games that read the
+  keyboard layout. The Windows-only `keyboard_backend` and `relative_mouse_mode`
+  settings have no effect on Linux; `inspect_active_window` reports what is used.
+- **Camera look** uses XTEST relative motion. Games that read raw mouse motion
+  usually accept it, but check a short look before longer sequences.
+- **Emergency stop** works as on Windows: move the pointer into the top-left
+  corner of the screen.
+- **Steam and Proton games** need the X11 session too. Their window title is
+  the one to pass as `expected_window`.
 
 ## Your window, your controls
 
@@ -161,13 +189,18 @@ does not establish that it works on your computer.
 The automated suite uses synthetic records, mocked input and temporary local Git
 repositories. It does not send controls to your desktop. The Windows input and
 capture calls are mocked, so the suite also runs on macOS and Linux; tests that
-check the exact Windows input layout are skipped there.
+check the exact Windows input layout are skipped there. On Linux with `Xvfb`
+and `xterm` installed, one test also sends real input to an xterm on a private
+virtual display; it is skipped where they are missing.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -v
 .\.venv\Scripts\python.exe examples\learning_smoke_test.py
 node --test test_fast_game_client.mjs
 ```
+
+On Linux use `.venv/bin/python -m unittest discover -v` and
+`.venv/bin/python examples/learning_smoke_test.py`.
 
 The smoke test starts a real stdio server with a temporary journal and real
 sharing disabled. It checks discovery, persistence across reconnects, correction

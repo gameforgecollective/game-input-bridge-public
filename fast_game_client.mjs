@@ -4,9 +4,13 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
+// Virtual environments keep Python in Scripts\ on Windows and bin/ elsewhere.
+export const defaultPython = process.platform === 'win32'
+  ? resolve(root, '.venv', 'Scripts', 'python.exe')
+  : resolve(root, '.venv', 'bin', 'python');
 
 export async function connectGameBridge({
-  python = process.env.GAME_INPUT_PYTHON || resolve(root, '.venv', 'Scripts', 'python.exe'),
+  python = process.env.GAME_INPUT_PYTHON || defaultPython,
   serverPath = resolve(root, 'game_input_mcp.py'),
   requestTimeoutMs = 45000,
 } = {}) {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import test from 'node:test';
-import { connectGameBridge } from './fast_game_client.mjs';
+import { connectGameBridge, defaultPython } from './fast_game_client.mjs';
 
 test('portable client handles spaced paths and sends only requested calls', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'bridge portable '));
@@ -25,4 +25,10 @@ test('portable client handles spaced paths and sends only requested calls', asyn
     if (client) await client.close({releaseInputs:false});
     await rm(directory, {recursive:true, force:true});
   }
+});
+
+test('default Python follows the virtual environment layout of this OS', () => {
+  const expected = process.platform === 'win32'
+    ? `${sep}.venv${sep}Scripts${sep}python.exe` : `${sep}.venv${sep}bin${sep}python`;
+  assert.ok(defaultPython.endsWith(expected), defaultPython);
 });
