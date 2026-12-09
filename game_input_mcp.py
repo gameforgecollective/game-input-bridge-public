@@ -29,6 +29,7 @@ except KeyError as error:  # pyautogui's X11 backend reads DISPLAY on import
 
 import game_input_x11
 import game_reflex
+import game_input_gamepad
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 
@@ -269,6 +270,7 @@ def inspect_active_window() -> dict[str, Any]:
     title = "" if platform_problem else active_window_title()
     result = {"title": title, "input_ready": bool(title), "learning_system": None,
               "platform": platform_report(platform_problem),
+              "gamepad": game_input_gamepad.status(),
               "control_settings": control_settings_for_window(title)}
     try:
         game = learning_game(title)
@@ -931,7 +933,13 @@ def release_all_inputs() -> dict[str, Any]:
     released: list[str] = []
     failures: list[str] = []
     button_failures: list[str] = []
+    gamepad_failed = False
     with input_lock:
+        try:
+            if game_input_gamepad.neutral():
+                released.append("gamepad")
+        except Exception:
+            gamepad_failed = True
         for key in tuple(held_keys):
             try:
                 release_movement_keys([key])
@@ -950,9 +958,87 @@ def release_all_inputs() -> dict[str, Any]:
                 held_buttons.discard(button)
             finally:
                 pyautogui.FAILSAFE = previous_failsafe
-    return {"released": released, "safe": not failures and not button_failures,
+    return {"released": released, "safe": not failures and not button_failures and not gamepad_failed,
             "failed_keys": failures, "failed_buttons": button_failures,
-            "max_hold_ms": MAX_HOLD_MS}
+            "gamepad_reset_failed": gamepad_failed, "max_hold_ms": MAX_HOLD_MS}
+
+
+@mcp.tool()
+def connect_gamepad() -> dict[str, Any]:
+    """Plug in a neutral virtual Xbox 360 controller; sends no button or stick input.
+
+    Some games only notice a controller connected before they start: connect,
+    then restart the game if it ignores the controller. Optional: needs
+    requirements-gamepad.txt (ViGEmBus on Windows, /dev/uinput access on Linux).
+    """
+    with input_lock:
+        try:
+            game_input_gamepad.connect()
+        except game_input_gamepad.GamepadUnavailable as error:
+            return {"connected": False, "problem": str(error)}
+    return {"connected": True, "type": "xbox360", "state": "neutral",
+            "notice": "Controller input is not tied to a window; the bridge only moves it while "
+                      "the expected game is in front and returns it to neutral after each action."}
+
+
+@mcp.tool()
+def gamepad_step(
+    expected_window: str, left_x: float = 0.0, left_y: float = 0.0,
+    right_x: float = 0.0, right_y: float = 0.0,
+    left_trigger: float = 0.0, right_trigger: float = 0.0,
+    buttons: list[str] | None = None, duration_ms: int = 300, settle_ms: int = 0,
+    view_max_width: int | None = None,
+) -> CallToolResult:
+    """Hold a virtual controller state briefly, return to neutral, then return a game image.
+
+    Sticks run from -1 to 1 (x right, y UP is positive); triggers 0 to 1.
+    Left stick usually moves, right stick turns the camera. buttons: a, b, x, y,
+    lb, rb, ls, rs, start, back, dpad_up/down/left/right (up to 4; no Guide).
+    duration_ms is at most 2000. Focus and the emergency stop are checked every
+    10 ms; on any problem the controller returns to neutral at once.
+    """
+    state = game_input_gamepad.validate_state(
+        left_x=left_x, left_y=left_y, right_x=right_x, right_y=right_y,
+        left_trigger=left_trigger, right_trigger=right_trigger, buttons=buttons)
+    duration = validate_duration_ms(duration_ms)
+    if isinstance(settle_ms, bool) or not isinstance(settle_ms, int) or not 0 <= settle_ms <= 500:
+        raise ValueError("Render wait must be an integer from 0 to 500 ms.")
+    max_width = validate_view_max_width(view_max_width)
+    started = time.perf_counter()
+    with input_lock:
+        title = require_target(expected_window)
+        hwnd, _ = foreground_client_region()
+        try:
+            game_input_gamepad.connect()
+        except game_input_gamepad.GamepadUnavailable as error:
+            raise ValueError(str(error)) from error
+        pyautogui.failSafeCheck()
+        error = None
+        neutral_ok = False
+        try:
+            game_input_gamepad.apply(state)
+            # Same 10 ms focus and emergency-stop checks as held keys.
+            send_relative_mouse(expected_window, 0, 0, duration, wait_when_still=True)
+        except Exception as caught:
+            error = caught
+        finally:
+            try:
+                game_input_gamepad.neutral()
+                neutral_ok = True
+            except Exception as reset_error:
+                error = error or reset_error
+        if error is None and settle_ms:
+            try:
+                wait_for_game(expected_window, settle_ms)
+            except Exception as caught:
+                error = caught
+    metadata = {"window": title, "gamepad": {k: v for k, v in state.items() if v},
+                "held_ms": duration, "returned_to_neutral": neutral_ok, "render_wait_ms": settle_ms,
+                "action_ms": round((time.perf_counter() - started) * 1000, 1)}
+    if error is not None:
+        metadata.update(error=str(error), input_outcome_unknown=True)
+    return capture_result(expected_window, hwnd, metadata, started,
+                          failed=error is not None, max_width=max_width)
 
 
 if __name__ == "__main__":

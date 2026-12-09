@@ -28,6 +28,9 @@ neutral examples and optional sharing turned off.
   [reflex mode](docs/reflex-mode.md).
 - **Smaller images:** `view_max_width` (320 to 1280) returns smaller images,
   which an assistant reads faster.
+- **Optional controller:** `gamepad_step` drives a virtual Xbox 360 controller
+  for games where sticks work better than keys and mouse. See
+  [Optional controller](#optional-controller).
 - **Local learning:** save controls, routines, failures and open questions with
   evidence references. Corrections retain the original history.
 - **Optional private sharing:** exchange lessons between your own installations
@@ -168,6 +171,37 @@ accepts an optional `hold_key`, for example `"r"`, alongside `keys`, `dx`, `dy`
 and `duration_ms`. Put movement keys in `keys`. The interaction key uses the same
 two-second limit, foreground checks and release-on-error behavior as movement.
 This option applies to `control_character`, not `play_step` or `play_sequence`.
+
+### Optional controller
+
+If keyboard and mouse movement is awkward in a game, the bridge can drive a
+virtual Xbox 360 controller instead. Install it separately:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-gamepad.txt
+```
+
+On Windows this installs the `vgamepad` package, and its installer starts the
+ViGEmBus driver setup, which needs your approval. On Linux use
+`.venv/bin/python -m pip install -r requirements-gamepad.txt`; the user running
+the bridge needs write access to `/dev/uinput`, for example through a `udev`
+rule, and `libevdev` must be installed.
+
+- `connect_gamepad` plugs in one controller in a neutral state. Some games
+  only notice a controller that was connected before they started: connect,
+  then restart the game if it ignores the controller.
+- `gamepad_step` holds sticks, triggers and up to 4 buttons for at most
+  2 seconds, returns the controller to neutral and returns a game image.
+  Sticks run from -1 to 1 with positive `y` meaning up; triggers run from 0 to 1.
+  Buttons are `a`, `b`, `x`, `y`, `lb`, `rb`, `ls`, `rs`, `start`, `back` and
+  `dpad_up`/`down`/`left`/`right`. The Guide button is not offered because it
+  opens system and launcher overlays.
+- A controller is not tied to a window. The bridge only changes it while the
+  expected game is in front, checks focus and the emergency stop every 10 ms
+  during a hold, and returns it to neutral on any problem.
+  `release_all_inputs` also returns it to neutral.
+- Controller input is checked with mocks only so far; check a short step in
+  your game before longer play.
 
 ### Optional JavaScript client
 
