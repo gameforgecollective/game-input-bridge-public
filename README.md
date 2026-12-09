@@ -13,12 +13,15 @@ neutral examples and optional sharing turned off.
 
 ## What you can try
 
-- **Short, controlled actions:** key taps, movement chords, relative camera input
-  and mouse interaction, with holds limited to two seconds.
+- **Short, controlled actions:** key taps, movement chords, relative camera input,
+  aimed clicks, click-and-drag and scroll-wheel clicks, with holds limited to two
+  seconds.
 - **Controls before input:** inspect the selected keyboard method, binding hints
   and safety limits without sending a test key or moving the pointer.
 - **Action-and-view calls:** perform one action or up to three planned steps and
   receive a fresh image for inspection.
+- **Zoom:** `zoom_view` returns a sharp, enlarged image of part of the latest
+  view for small text, icons or grid cells. It sends no input.
 - **Local learning:** save controls, routines, failures and open questions with
   evidence references. Corrections retain the original history.
 - **Optional private sharing:** exchange lessons between your own installations
@@ -100,9 +103,24 @@ Reconnect your MCP client after updating the server.
 
 ## Your window, your controls
 
-Start with `inspect_active_window`. Pass the actual foreground title as
-`expected_window` for each input call. The bridge checks that title before
-sending input; it does not activate another window for you.
+Start with `inspect_active_window`. Pass the foreground title, or a stable part
+of it, as `expected_window` for each input call. The bridge checks that the
+active title contains that text (ignoring case) before sending input; it does
+not activate another window for you. Many games change their title while
+running, for example to show a level, a score or an opponent, so pass a part
+that stays the same, such as the game's name. At least 3 characters are
+required, so very short text cannot match unrelated windows.
+
+Pointer actions use pixel coordinates from the latest bridge image:
+
+- `pointer_x`/`pointer_y` with `button` aim and click.
+- Adding `drag_to_x`/`drag_to_y` holds the button (default left) from the
+  pointer point to the drag point over `drag_ms` instead of clicking.
+- `scroll` sends up to 10 wheel clicks, positive up. Wheel input goes to the
+  window under the pointer, so the bridge scrolls only while the pointer is
+  over the game; aim first if it may be elsewhere.
+- `zoom_view` takes an area of the latest image and returns it enlarged. Keep
+  aiming in full-image coordinates: `pointer_x = x + zoom_x / zoom_scale_x`.
 
 Its `control_settings` report describes configuration, with runtime verification
 and authorization explicitly false. It does not prove that a world is loaded or

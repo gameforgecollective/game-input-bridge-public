@@ -68,6 +68,76 @@ class PointerPreflightTests(unittest.TestCase):
         self.effects["mouseDown"].assert_called_once_with(button="left")
         self.effects["mouseUp"].assert_called_once_with(button="left")
 
+    # Drag, scroll and zoom use the same observed-view checks as clicks.
+    def drag(self, **options):
+        return self.execute(button=None, drag_to_x=740, drag_to_y=460, drag_ms=30, **options)
+
+    def test_drag_holds_the_button_from_start_to_target(self):
+        result = self.drag()
+        self.effects["mouseDown"].assert_called_once_with(button="left")
+        self.effects["mouseUp"].assert_called_once_with(button="left")
+        moves = [call.args for call in self.effects["moveTo"].call_args_list]
+        self.assertEqual(moves[0], (130, 120))   # aimed start
+        self.assertEqual(moves[-1], (770, 480))  # 740, 460 mapped into the window
+        self.assertEqual(result["drag"]["to"], [740, 460])
+        self.assertFalse(bridge.held_buttons)
+
+    def test_drag_target_outside_the_observed_view_sends_nothing(self):
+        with self.assertRaisesRegex(ValueError, "Observe the current game image"):
+            self.drag(view_height=721)
+        for effect in self.effects.values():
+            effect.assert_not_called()
+
+    def test_focus_loss_during_drag_releases_the_button(self):
+        calls = {"n": 0}
+
+        def focus(_title):
+            calls["n"] += 1
+            if calls["n"] > 1:
+                raise ValueError("The active window changed during the action")
+            return "Pointer Mode"
+        with patch.object(bridge, "require_target_mid_action", side_effect=focus):
+            with self.assertRaisesRegex(ValueError, "changed during"):
+                self.drag()
+        self.effects["mouseDown"].assert_called_once()
+        self.effects["mouseUp"].assert_called_once_with(button="left")
+        self.assertFalse(bridge.held_buttons)
+
+    def test_scroll_goes_to_the_pointer_over_the_game(self):
+        with patch.object(bridge.pyautogui, "scroll") as scroll, \
+                patch.object(bridge.pyautogui, "position", return_value=(130, 120)):
+            result = self.execute(button=None, scroll=-3)
+        scroll.assert_called_once_with(-3)
+        self.assertEqual(result["scroll"], -3)
+
+    def test_scroll_is_refused_when_the_pointer_is_outside_the_game(self):
+        with patch.object(bridge.pyautogui, "scroll") as scroll, \
+                patch.object(bridge.pyautogui, "position", return_value=(5, 5)):
+            with self.assertRaisesRegex(ValueError, "outside the game window"):
+                bridge.execute_step("Pointer Mode", bridge.validate_step_options(
+                    {"scroll": 2, "settle_ms": 0}), 7)
+        scroll.assert_not_called()
+
+    def test_zoom_maps_image_pixels_to_window_pixels_without_input(self):
+        captured = {}
+
+        def fake_capture(hwnd, require_focus, crop=None):
+            captured.update(crop)
+            return Mock(to_image_content=lambda: {"type": "image"}), {
+                "image_width": crop["width"] * 4, "image_height": crop["height"] * 4,
+                "source_width": 1280, "source_height": 720}
+        with patch.object(bridge, "capture_game_view", side_effect=fake_capture), \
+                patch.object(bridge, "CallToolResult", side_effect=lambda **kw: kw):
+            result = bridge.zoom_view("Pointer Mode", 100, 50, 40, 30, 1280, 720)
+        self.assertEqual(captured, {"left": 100, "top": 50, "width": 40, "height": 30})
+        self.assertEqual(result["structuredContent"]["zoom_scale_x"], 4.0)
+        for effect in self.effects.values():
+            effect.assert_not_called()
+
+    def test_zoom_requires_the_latest_view(self):
+        with self.assertRaisesRegex(ValueError, "Observe the current game image"):
+            bridge.zoom_view("Pointer Mode", 0, 0, 40, 30, 640, 360)
+
 
 class CharacterControlTests(unittest.TestCase):
     def setUp(self):

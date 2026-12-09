@@ -66,7 +66,9 @@ DRIVER = textwrap.dedent("""
     from Xlib import display, X
     d = display.Display(); root = d.screen().root
     def find(win):
-        if win.get_wm_name() == "Camera Mode":
+        # Focus only a shown window; X rejects focus on an unmapped one.
+        if (win.get_wm_name() == "Camera Mode"
+                and win.get_attributes().map_state == X.IsViewable):
             return win
         for child in win.query_tree().children:
             hit = find(child)
@@ -89,6 +91,9 @@ DRIVER = textwrap.dedent("""
     shot = bridge.play_step("Camera Mode", [], settle_ms=0)
     report["shot"] = [shot.structuredContent["screenshot_available"],
                       shot.structuredContent.get("source_width")]
+    meta = shot.structuredContent
+    zoom = bridge.zoom_view("Camera", 0, 0, 40, 20, meta["image_width"], meta["image_height"])
+    report["zoom"] = [zoom.structuredContent["image_width"], zoom.structuredContent["capture_scope"]]
     try:
         bridge.tap_key("Other Window", "w", 30)
         report["wrong_window"] = "accepted"
@@ -134,6 +139,7 @@ class LiveX11Tests(unittest.TestCase):
             self.assertGreater(report["move"], 0)
             self.assertTrue(report["shot"][0])
             self.assertGreater(report["shot"][1], 100)
+            self.assertEqual(report["zoom"], [160, "zoomed_game_region"])  # 4x, sharp PNG
             self.assertEqual(report["wrong_window"], "refused")
             for _ in range(20):
                 if typed.exists() and typed.read_text() == "hi\n":

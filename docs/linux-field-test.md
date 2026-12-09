@@ -14,6 +14,10 @@ Each input below went through the bridge's own tool functions.
 | Ace of Penguins Minesweeper | Aimed click at the board centre | The clicked square opened at the aimed spot. |
 | SDL window grabbing the mouse in relative mode, as 3D games do | `move_mouse` 120, -40, then `control_character` W+Shift with 80 more | The window received exactly 200, -40 of relative motion and W+Shift as one chord; every key was released afterwards. |
 | Same SDL window | `control_character` Ctrl with `hold_key` M | Received as a Ctrl+M chord. |
+| Ace of Penguins Solitaire | `play_step` drag, then `play_sequence` of two drags | 4♣ dragged onto 5♥, then 2♥ onto 3♣ and 10♠ onto J♥; the game accepted all three moves. |
+| Ace of Penguins Minesweeper | `zoom_view` of a 48x48 area | 4x enlarged, sharp image where 8-pixel squares, mines and grid lines are clear. |
+| SDL pointer window | `play_step` drag from (100, 100) to (500, 300) with `scroll: -3` | Button down at exactly (100, 100), up at (500, 300), 25 motion events while held, 3 wheel clicks down. |
+| SDL pointer window | `zoom_view` on 11-pixel text | Text read correctly from the enlarged image. |
 | xterm (automated test) | Keys, relative motion, capture, wrong-window call | See `test_linux_x11.py`; runs wherever `Xvfb` and `xterm` exist. |
 
 ## What the safety checks did
@@ -21,16 +25,22 @@ Each input below went through the bridge's own tool functions.
 - **Window title changes count as a different window.** XBoard renames its
   window from `xboard: gnuchess` to `root vs. gnuchess` once a game starts. The
   bridge stopped the sequence at that moment, released the held button and
-  reported `input_outcome_unknown`. Call `inspect_active_window` again when a
-  game retitles its window.
+  reported `input_outcome_unknown`. Pass a part of the title that stays the
+  same, such as `gnuchess`, for games that retitle their window.
 - **Invalid plans are refused before any input.** A sequence asking for a
   1500 ms render wait was rejected whole (the limit is 500 ms).
+- **A stable part of the title keeps working.** `ace-minesweeper` matched
+  `The Ace of Penguins - ace-minesweeper`; `gnuchess` would have matched both
+  XBoard titles.
+- **Aiming at an outdated view is refused.** A click with view dimensions that
+  did not match the latest image was rejected before any input.
 
 ## Limits found
 
-- **Small graphics are hard to read.** Minesweeper's 8-pixel squares on a
-  48x48 board are barely legible in the returned image. Larger boards, zoomed
-  game windows or bigger UI scales help an assistant read the view.
+- **Small graphics need zoom.** Minesweeper's 8-pixel squares are barely
+  legible in the full view; `zoom_view` makes them clear. This version of
+  Minesweeper does not guarantee a safe first click, and the first click hit
+  a mine.
 - **Slow engines are not the bridge.** GNU Chess stalled on this container's
   CPU; the bridge delivered Ctrl+M and the Engine > Move Now click, which the
   stalled engine ignored. The same Ctrl+M chord reached the SDL window intact.

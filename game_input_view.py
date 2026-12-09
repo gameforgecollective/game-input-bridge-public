@@ -29,7 +29,12 @@ def foreground_client_region() -> tuple[int, dict[str, int]]:
     return hwnd, {"left": origin.x, "top": origin.y, "width": width, "height": height}
 
 
-def capture_game_view(expected_hwnd: int, require_focus) -> tuple[Image, dict]:
+ZOOM_TARGET = 768
+MAX_ZOOM = 4
+
+
+def capture_game_view(expected_hwnd: int, require_focus, crop: dict | None = None) -> tuple[Image, dict]:
+    """Capture the foreground game, or with crop (client pixels) an enlarged part of it."""
     import mss
     from PIL import Image as PillowImage
 
@@ -37,13 +42,36 @@ def capture_game_view(expected_hwnd: int, require_focus) -> tuple[Image, dict]:
     hwnd, region = foreground_client_region()
     if hwnd != expected_hwnd:
         raise ValueError("The foreground game window changed; no screenshot was captured.")
+    grab = region
+    if crop is not None:
+        if (crop["left"] < 0 or crop["top"] < 0 or crop["width"] < 1 or crop["height"] < 1
+                or crop["left"] + crop["width"] > region["width"]
+                or crop["top"] + crop["height"] > region["height"]):
+            raise ValueError("The zoom area must stay inside the game window.")
+        grab = {"left": region["left"] + crop["left"], "top": region["top"] + crop["top"],
+                "width": crop["width"], "height": crop["height"]}
     with mss.mss() as capture:
-        shot = capture.grab(region)
+        shot = capture.grab(grab)
     require_focus()
     current_hwnd, current_region = foreground_client_region()
     if current_hwnd != hwnd or current_region != region:
         raise ValueError("The game window changed during capture; the image was discarded.")
     frame = PillowImage.frombytes("RGB", shot.size, shot.raw, "raw", "BGRX")
+    if crop is not None:
+        # Whole-pixel enlargement keeps small text and grid lines sharp.
+        factor = max(1, min(MAX_ZOOM, ZOOM_TARGET // max(frame.width, frame.height)))
+        if factor > 1:
+            frame = frame.resize((frame.width * factor, frame.height * factor), PillowImage.NEAREST)
+        if frame.width > 1280:
+            frame = frame.resize((1280, round(frame.height * 1280 / frame.width)))
+        output = io.BytesIO()
+        frame.save(output, format="PNG", optimize=True)
+        data = output.getvalue()
+        return Image(data=data, format="png"), {
+            "source_width": region["width"], "source_height": region["height"],
+            "zoom_source": dict(crop), "image_width": frame.width, "image_height": frame.height,
+            "image_bytes": len(data), "capture_scope": "zoomed_game_region",
+        }
     if frame.width > 1280:
         frame = frame.resize((1280, round(frame.height * 1280 / frame.width)))
     output = io.BytesIO()

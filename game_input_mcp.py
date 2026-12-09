@@ -2,6 +2,7 @@
 
 import ctypes
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -51,6 +52,7 @@ from game_input_controls import (
     validate_target,
     validate_step_options,
     validate_sequence_steps,
+    is_drag,
 )
 
 pyautogui.FAILSAFE = True
@@ -503,6 +505,68 @@ def pointer_coordinates(expected_window: str, step: dict, expected_hwnd: int) ->
     return x, y
 
 
+def drag_target_step(step: dict) -> dict:
+    return {**step, "pointer_x": step["drag_to_x"], "pointer_y": step["drag_to_y"]}
+
+
+def preflight_targets(expected_window: str, step: dict, expected_hwnd: int) -> None:
+    """Check every image coordinate in a step against the latest view; sends no input."""
+    if step["pointer_x"] is not None:
+        pointer_coordinates(expected_window, step, expected_hwnd)
+    if is_drag(step):
+        pointer_coordinates(expected_window, drag_target_step(step), expected_hwnd)
+
+
+def release_button(button: str) -> None:
+    """Release even when the emergency stop fired; keep failures for release_all_inputs."""
+    previous_failsafe = pyautogui.FAILSAFE
+    pyautogui.FAILSAFE = False
+    try:
+        pyautogui.mouseUp(button=button)
+        held_buttons.discard(button)
+    finally:
+        pyautogui.FAILSAFE = previous_failsafe
+
+
+def drag_pointer(expected_window: str, step: dict, expected_hwnd: int) -> dict:
+    """Hold a button from the aimed start point to the drag target, then release."""
+    button = step["button"]
+    start = pointer_coordinates(expected_window, step, expected_hwnd)
+    end = pointer_coordinates(expected_window, drag_target_step(step), expected_hwnd)
+    moves = max(1, (step["drag_ms"] + 9) // 10)
+    held_buttons.add(button)
+    started = time.perf_counter()
+    try:
+        pyautogui.mouseDown(button=button)
+        for move in range(1, moves + 1):
+            require_target_mid_action(expected_window)
+            pyautogui.failSafeCheck()
+            pyautogui.moveTo(round(start[0] + (end[0] - start[0]) * move / moves),
+                             round(start[1] + (end[1] - start[1]) * move / moves))
+            remaining = started + step["drag_ms"] * move / moves / 1000 - time.perf_counter()
+            if remaining > 0:
+                time.sleep(remaining)
+    finally:
+        release_button(button)
+    return {"button": button, "from": [step["pointer_x"], step["pointer_y"]],
+            "to": [step["drag_to_x"], step["drag_to_y"]], "drag_ms": step["drag_ms"]}
+
+
+def scroll_wheel(expected_window: str, clicks: int, expected_hwnd: int) -> None:
+    """Scroll only while the pointer is over the game; wheel input follows the pointer."""
+    require_target(expected_window)
+    pyautogui.failSafeCheck()
+    hwnd, region = foreground_client_region()
+    if hwnd != expected_hwnd:
+        raise ValueError("The foreground game window changed; no scroll was sent.")
+    x, y = pyautogui.position()
+    if not (region["left"] <= x < region["left"] + region["width"]
+            and region["top"] <= y < region["top"] + region["height"]):
+        raise ValueError("The pointer is outside the game window; aim with pointer_x/pointer_y "
+                         "before scrolling. No scroll was sent.")
+    pyautogui.scroll(clicks)
+
+
 def target_pointer(expected_window: str, step: dict, expected_hwnd: int) -> None:
     x, y = pointer_coordinates(expected_window, step, expected_hwnd)
     pyautogui.failSafeCheck()
@@ -520,8 +584,7 @@ def execute_step(expected_window: str, step: dict, expected_hwnd: int) -> dict:
         raise ValueError("The foreground game window changed; no further action was sent.")
     if step["sprint"] and profile_name == "pointer_mode":
         raise ValueError("Pointer Mode does not use Camera Mode's Ctrl+W sprint. Use sprint=false.")
-    if step["pointer_x"] is not None:
-        pointer_coordinates(expected_window, step, expected_hwnd)
+    preflight_targets(expected_window, step, expected_hwnd)
     pyautogui.failSafeCheck()
     if step["slot"] is not None:
         tap_key(expected_window, str(step["slot"]), 140)
@@ -538,7 +601,10 @@ def execute_step(expected_window: str, step: dict, expected_hwnd: int) -> dict:
     if step["pointer_x"] is not None:
         target_pointer(expected_window, step, expected_hwnd)
     mouse_button = step["button"]
-    if mouse_button is not None:
+    drag = None
+    if is_drag(step):
+        drag = drag_pointer(expected_window, step, expected_hwnd)
+    elif mouse_button is not None:
         require_target(expected_window)
         pyautogui.failSafeCheck()
         if step["pointer_x"] is not None:
@@ -548,13 +614,9 @@ def execute_step(expected_window: str, step: dict, expected_hwnd: int) -> dict:
             pyautogui.mouseDown(button=mouse_button)
             send_relative_mouse(expected_window, 0, 0, step["click_ms"], wait_when_still=True)
         finally:
-            previous_failsafe = pyautogui.FAILSAFE
-            pyautogui.FAILSAFE = False
-            try:
-                pyautogui.mouseUp(button=mouse_button)
-                held_buttons.discard(mouse_button)
-            finally:
-                pyautogui.FAILSAFE = previous_failsafe
+            release_button(mouse_button)
+    if step["scroll"] is not None:
+        scroll_wheel(expected_window, step["scroll"], expected_hwnd)
     action_ms = round((time.perf_counter() - started) * 1000, 1)
     render_wait = step["settle_ms"]
     if render_wait:
@@ -562,6 +624,7 @@ def execute_step(expected_window: str, step: dict, expected_hwnd: int) -> dict:
     return {"window": title, "action_completed": True, "action": action, "turn": turn,
             "profile": profile_name, "keyboard_backend": profile["keyboard_backend"],
             "button": mouse_button, "slot": step["slot"], "tap": step["tap"],
+            "drag": drag, "scroll": step["scroll"],
             "pointer": {"x": step["pointer_x"], "y": step["pointer_y"]} if step["pointer_x"] is not None else None,
             "action_ms": action_ms, "render_wait_ms": render_wait,
             "step_elapsed_ms": round((time.perf_counter() - started) * 1000, 1)}
@@ -600,12 +663,16 @@ def play_step(
     tap: str | None = None, tap_ms: int = 140,
     pointer_x: int | None = None, pointer_y: int | None = None,
     view_width: int | None = None, view_height: int | None = None,
+    scroll: int | None = None, drag_to_x: int | None = None, drag_to_y: int | None = None,
+    drag_ms: int = 300,
 ) -> CallToolResult:
     """Perform a short game action and return a fresh game image.
 
     Optional tap sends one game key. Optional pointer_x/y aim using pixel coordinates
     and view_width/height from the latest bridge image (not a native screenshot).
-    Order: slot, key tap, movement, pointer aim, click, rendered game image.
+    drag_to_x/y hold the button (default left) from pointer_x/y to that point over
+    drag_ms. scroll sends wheel clicks (positive up) while the pointer is over the game.
+    Order: slot, key tap, movement, pointer aim, click or drag, scroll, game image.
     Use sprint=false for Pointer Mode; its automatic run setting already controls speed.
     Observe each result; input delivery does not prove the game action succeeded.
     """
@@ -618,6 +685,57 @@ def play_step(
         hwnd, _ = foreground_client_region()
         metadata = execute_step(expected_window, step, hwnd)
         return capture_result(expected_window, hwnd, metadata, started)
+
+
+@mcp.tool()
+def zoom_view(
+    expected_window: str, x: int, y: int, width: int, height: int,
+    view_width: int, view_height: int,
+) -> CallToolResult:
+    """Return an enlarged, sharp image of part of the game; sends no input.
+
+    x, y, width and height are pixels in the latest full bridge image, whose size
+    is view_width/view_height. Use it for small text, icons or grid cells. Aiming
+    still uses full-image coordinates: full_x = x + zoom_x / zoom_scale_x (same for y).
+    The window must be unchanged since that image; take a new one if it moved.
+    """
+    for name, value in (("x", x), ("y", y), ("width", width), ("height", height),
+                        ("view_width", view_width), ("view_height", view_height)):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{name} must be a whole number of pixels.")
+    if width < 4 or height < 4:
+        raise ValueError("Zoom into an area of at least 4 by 4 pixels.")
+    if x < 0 or y < 0 or x + width > view_width or y + height > view_height:
+        raise ValueError("The zoom area must stay inside the latest game image.")
+    started = time.perf_counter()
+    with input_lock:
+        require_target(expected_window)
+        hwnd, region = foreground_client_region()
+        if (last_view is None or hwnd != last_view["hwnd"] or region != last_view["region"]
+                or view_width != last_view["image_width"] or view_height != last_view["image_height"]):
+            raise ValueError("Observe the current game image before zooming; its window or dimensions changed.")
+        scale_x = region["width"] / view_width
+        scale_y = region["height"] / view_height
+        left, top = int(x * scale_x), int(y * scale_y)
+        crop = {"left": left, "top": top,
+                "width": min(region["width"], math.ceil((x + width) * scale_x)) - left,
+                "height": min(region["height"], math.ceil((y + height) * scale_y)) - top}
+        try:
+            frame, view = capture_game_view(hwnd, lambda: require_target(expected_window), crop=crop)
+        except Exception as error:
+            metadata = {"window": expected_window, "screenshot_available": False,
+                        "screenshot_error": str(error)}
+            return CallToolResult(content=[TextContent(type="text", text=json.dumps(metadata))],
+                                  structuredContent=metadata, isError=True)
+    metadata = {"zoom": {"x": x, "y": y, "width": width, "height": height},
+                "zoom_scale_x": round(view["image_width"] / width, 4),
+                "zoom_scale_y": round(view["image_height"] / height, 4),
+                "aim_with": "pointer_x = x + zoom_x / zoom_scale_x; pointer_y = y + zoom_y / zoom_scale_y",
+                "full_view_width": view_width, "full_view_height": view_height,
+                "screenshot_available": True,
+                "elapsed_ms": round((time.perf_counter() - started) * 1000, 1), **view}
+    return CallToolResult(content=[TextContent(type="text", text=json.dumps(metadata)), frame.to_image_content()],
+                          structuredContent=metadata)
 
 
 @mcp.tool()
@@ -640,8 +758,7 @@ def play_sequence(expected_window: str, steps: list[dict[str, Any]]) -> CallTool
             raise ValueError("Use sprint=false for every Pointer Mode action; no input was sent.")
         hwnd, _ = foreground_client_region()
         for step in prepared:
-            if step["pointer_x"] is not None:
-                pointer_coordinates(expected_window, step, hwnd)
+            preflight_targets(expected_window, step, hwnd)
         results = []
         attempted_step = None
         try:

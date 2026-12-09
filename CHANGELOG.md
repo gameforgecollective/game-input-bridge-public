@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Click-and-drag:** `drag_to_x`/`drag_to_y` with `drag_ms` hold a mouse
+  button from the aimed point to a second point in the latest image, with
+  focus checks throughout and release on error.
+- **Scroll wheel:** `scroll` sends up to 10 wheel clicks, only while the
+  pointer is over the game, because wheel input follows the pointer.
+- **Zoom:** `zoom_view` returns a sharp, enlarged image of part of the latest
+  view without sending input. Aiming keeps using full-image coordinates.
+- **Window matching:** `expected_window` needs at least 3 characters, so very
+  short text cannot match unrelated windows. The README explains matching a
+  stable part of titles that change while a game runs.
 - Linux support for X11 desktop sessions. Focus, window area, keys and relative
   camera motion go through the X server (XTEST), with the same foreground
   checks, hold limits and release-on-error behavior as Windows. Wayland
