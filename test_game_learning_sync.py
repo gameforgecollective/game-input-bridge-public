@@ -65,6 +65,35 @@ class LearningSyncTests(unittest.TestCase):
         self.assertTrue(exchanges[1].sync()["ok"])
         self.assertEqual(self.stores[1].recall_shared("Sharing Smoke Test")["recorded_failures"], 1)
 
+    def test_renamed_helper_keeps_old_records_and_shares_new_ones(self):
+        self.record(self.stores[0], "Before rename")
+        self.assertTrue(GitLearningExchange(self.stores[0], str(self.remote), "Willow").sync()["ok"])
+        renamed = GitLearningExchange(self.stores[0], str(self.remote), "Pira")
+        self.record(self.stores[0], "After rename")
+        result = renamed.sync()
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(renamed.sync()["ok"])
+        self.assertTrue(GitLearningExchange(self.stores[1], str(self.remote), "AgentTwo").sync()["ok"])
+        helpers = {lesson["title"]: lesson["helper"]
+                   for lesson in self.stores[1].recall_shared("Sharing Smoke Test")["lessons"]}
+        self.assertEqual(helpers, {"Before rename": "Willow", "After rename": "Pira"})
+
+    def test_changed_published_record_is_still_refused(self):
+        exchange = GitLearningExchange(self.stores[0], str(self.remote), "AgentOne")
+        self.record(self.stores[0], "Original")
+        self.assertTrue(exchange.sync()["ok"])
+        seed = self.root / "tamper"
+        git("clone", "--branch", "learning-exchange", str(self.remote), str(seed))
+        path = next((seed / "records").rglob("*.json"))
+        item = json.loads(path.read_text(encoding="utf-8"))
+        item["record"]["observed"] = "Rewritten elsewhere"
+        path.write_text(json.dumps(item, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        git("commit", "-am", "Tamper fixture", cwd=seed)
+        git("push", "origin", "HEAD:refs/heads/learning-exchange", cwd=seed)
+        result = exchange.sync()
+        self.assertFalse(result["ok"])
+        self.assertIn("Immutable published record differs", result["error"])
+
     def test_concurrent_publish_does_not_lose_records(self):
         exchanges = [GitLearningExchange(s, str(self.remote), f"Helper{n}", timeout=25) for n, s in enumerate(self.stores)]
         for n, s in enumerate(self.stores):

@@ -15,7 +15,7 @@ credentials. No learning records or remote account are included in this project.
    repository. Check its visibility and access before adding lessons.
 4. Copy [the example configuration](../examples/learning-share.example.json) to
    `learning-share.local.json` beside the server. Enter your private repository's
-   HTTPS URL, a stable helper name and `enabled: true`. Existing Git authentication
+   HTTPS URL, a helper name for this PC and `enabled: true`. Existing Git authentication
    must work; do not embed a token in the URL or configuration.
 5. Reconnect the bridge and call `sync_game_learning`. Check `ok` and
    `pending_sync` in the returned sharing status.
@@ -35,4 +35,6 @@ the bridge never force-pushes or resets your working repository.
 The current limits are 2,000 exchange records, 64 KiB per record file and 8 MiB
 total. Combined limits are checked before publishing. Windows child-process
 containment bounds Git cleanup after timeouts. Keep backups of your local journal
-and use a stable helper name after publishing its immutable records.
+and give each PC its own helper name. A helper can be renamed later: earlier
+records keep the old name, new records use the new one, and the lessons
+themselves are never rewritten.

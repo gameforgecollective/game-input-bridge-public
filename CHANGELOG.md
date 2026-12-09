@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Helper renames:** changing `helper` in `learning-share.local.json` no
+  longer stops sharing on that PC. Earlier shared records keep the old name,
+  new ones use the new name, and a changed lesson is still refused.
 - **Optional controller:** `connect_gamepad` and `gamepad_step` drive a virtual
   Xbox 360 controller through `vgamepad` (ViGEmBus on Windows, uinput on Linux),
   installed separately from `requirements-gamepad.txt`. Each step holds sticks,
