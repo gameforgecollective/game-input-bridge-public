@@ -184,6 +184,21 @@ class CharacterControlTests(unittest.TestCase):
         self.assertFalse(self.pressed)
         self.assertFalse(bridge.held_keys)
 
+    def test_focus_loss_mid_action_does_not_claim_nothing_was_sent(self):
+        with patch.object(bridge, "active_window_title", side_effect=["Camera Mode", "Camera Mode", "Notepad"]):
+            with self.assertRaises(ValueError) as caught:
+                self.control(keys=["w"], dx=60, duration_ms=60)
+        message = str(caught.exception)
+        self.assertIn("may have taken effect", message)
+        self.assertNotIn("no input was sent", message)
+        self.assertFalse(bridge.held_keys)
+
+    def test_focus_loss_before_input_still_reports_nothing_sent(self):
+        with patch.object(bridge, "active_window_title", return_value="Notepad"):
+            with self.assertRaisesRegex(ValueError, "no input was sent"):
+                self.control(keys=["w"], dx=60, duration_ms=60)
+        self.assertFalse(self.pressed)
+
     def test_partially_failed_key_press_is_released(self):
         def fail_second(key):
             self.pressed.add(key)

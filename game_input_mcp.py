@@ -156,7 +156,7 @@ def send_relative_mouse(
     previous_x = previous_y = sent = 0
     started = time.perf_counter()
     for step in range(1, steps + 1):
-        title = require_target(expected_window)
+        title = require_target_mid_action(expected_window)
         pyautogui.failSafeCheck()
         progress = step / steps
         if smooth:
@@ -238,6 +238,17 @@ def require_target(expected_window: str) -> str:
     active = active_window_title()
     validate_target(expected_window, active)
     return active
+
+
+def require_target_mid_action(expected_window: str) -> str:
+    """Focus check while an action is under way, when input may already be sent."""
+    try:
+        return require_target(expected_window)
+    except ValueError as error:
+        raise ValueError(
+            "The active window changed during the action; input already sent may have "
+            "taken effect. Held keys and buttons are being released. Observe before retrying."
+        ) from error
 
 
 @mcp.tool()
@@ -470,7 +481,7 @@ def wait_for_game(expected_window: str, duration_ms: int) -> None:
     """Wait without holding input, checking focus and emergency stop throughout."""
     deadline = time.perf_counter() + duration_ms / 1000
     while True:
-        require_target(expected_window)
+        require_target_mid_action(expected_window)
         pyautogui.failSafeCheck()
         remaining = deadline - time.perf_counter()
         if remaining <= 0:

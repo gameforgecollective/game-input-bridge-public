@@ -9,6 +9,11 @@
   platform and how input is delivered.
 - On Linux the bridge no longer exits at startup when `tkinter` is missing, and
   explains a missing desktop display instead of failing with `KeyError`.
+- When focus is lost partway through a held key, click or render wait, the error
+  now says input may already have taken effect, instead of "no input was sent".
+- Added a [Linux field test](docs/linux-field-test.md) record: chess moves and
+  menus in XBoard, Minesweeper clicks, and exact camera motion and key chords in
+  an SDL window that grabs the mouse like a 3D game.
 - The JavaScript client finds `.venv/bin/python` on macOS and Linux.
 - A live Linux test sends real keys, mouse motion and a capture to an
   xterm on a private virtual display when `Xvfb` and `xterm` are installed.

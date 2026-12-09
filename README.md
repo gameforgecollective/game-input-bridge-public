@@ -93,6 +93,8 @@ Reconnect your MCP client after updating the server.
   usually accept it, but check a short look before longer sequences.
 - **Emergency stop** works as on Windows: move the pointer into the top-left
   corner of the screen.
+- **Checked so far:** see the [Linux field test](docs/linux-field-test.md) for
+  what was verified with real programs and what has not been tried yet.
 - **Steam and Proton games** need the X11 session too. Their window title is
   the one to pass as `expected_window`.
 
