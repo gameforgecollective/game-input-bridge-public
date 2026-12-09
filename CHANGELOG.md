@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Reflex mode:** `reflex_follow` reacts up to 60 times a second for one goal
+  of at most 2 seconds. It keeps a colour picked from the latest image centred
+  with the camera or under the pointer, can hold movement keys, and can stop
+  when the view goes still. Each frame checks focus and the emergency stop;
+  camera turns are capped per frame and per goal; keys are always released.
+  Results include `centre_crossings` and a `gain_hint`. See
+  [reflex mode](docs/reflex-mode.md).
+- **Smaller images:** `view_max_width` on `play_step`, `play_sequence` and
+  `reflex_follow` returns images from 320 to 1280 pixels wide.
+- Screen capture uses `mss.MSS` where available, as `mss.mss` is deprecated.
 - **Click-and-drag:** `drag_to_x`/`drag_to_y` with `drag_ms` hold a mouse
   button from the aimed point to a second point in the latest image, with
   focus checks throughout and release on error.

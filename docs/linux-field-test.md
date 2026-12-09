@@ -18,6 +18,10 @@ Each input below went through the bridge's own tool functions.
 | Ace of Penguins Minesweeper | `zoom_view` of a 48x48 area | 4x enlarged, sharp image where 8-pixel squares, mines and grid lines are clear. |
 | SDL pointer window | `play_step` drag from (100, 100) to (500, 300) with `scroll: -3` | Button down at exactly (100, 100), up at (500, 300), 25 motion events while held, 3 wheel clicks down. |
 | SDL pointer window | `zoom_view` on 11-pixel text | Text read correctly from the enlarged image. |
+| SDL first-person-style window grabbing the mouse | `reflex_follow` camera goal on a red target moving 12 degrees a second | 59.9 reactions a second; target from 73% off-centre to 8% in 0.13 s, then within 4% until the per-goal camera limit after 1.39 s. |
+| Same, mouse 4x as sensitive | `reflex_follow` at gain 0.3, then 0.08 | 0.3 overshot (63 centre crossings, `gain_hint` "lower"); 0.08 tracked smoothly with the target always in view. |
+| Same window, walking scene | `reflex_follow` holding W with `stop_when_still` | Walked to the wall and stopped 0.33 s after reaching it; W released. |
+| Same window | `view_max_width: 640` | 640x360 image of about 6 KB instead of 1280 wide. |
 | xterm (automated test) | Keys, relative motion, capture, wrong-window call | See `test_linux_x11.py`; runs wherever `Xvfb` and `xterm` exist. |
 
 ## What the safety checks did

@@ -22,6 +22,12 @@ neutral examples and optional sharing turned off.
   receive a fresh image for inspection.
 - **Zoom:** `zoom_view` returns a sharp, enlarged image of part of the latest
   view for small text, icons or grid cells. It sends no input.
+- **Reflex mode:** `reflex_follow` reacts up to 60 times a second for one goal
+  of up to 2 seconds: keep a picked colour centred with the camera or under the
+  pointer, hold movement keys, and stop when the view goes still. See
+  [reflex mode](docs/reflex-mode.md).
+- **Smaller images:** `view_max_width` (320 to 1280) returns smaller images,
+  which an assistant reads faster.
 - **Local learning:** save controls, routines, failures and open questions with
   evidence references. Corrections retain the original history.
 - **Optional private sharing:** exchange lessons between your own installations
@@ -30,13 +36,18 @@ neutral examples and optional sharing turned off.
   hard-coded installation paths.
 
 The bridge supplies tools and a journal. Your assistant interprets the view and
-records the lesson; the bridge does not independently learn from video or plan
-routes. Input delivery alone does not prove that the intended action happened.
+records the lesson; the bridge does not independently learn from video, recognise
+objects or plan routes. Reflex mode follows one colour and notices a still view,
+within a goal the assistant chose. Input delivery alone does not prove that the
+intended action happened.
 
 ## What it suits
 
 Every step is an action, a fresh screenshot and a pause while the assistant
-decides what to do next, so expect seconds per step, not frames.
+decides what to do next, so expect one to five seconds per decision. The bridge
+itself is fast (about 12 ms per screenshot); the assistant's thinking is the
+slow part. Reflex mode reacts every frame within a short goal, which suits
+following and steering, but the assistant still decides only between goals.
 
 - **Good fit:** turn-based and strategy games, puzzles, card games, menus,
   settings screens and slow exploration.
