@@ -6,7 +6,7 @@
   of at most 2 seconds. It keeps a colour picked from the latest image centred
   with the camera or under the pointer, can hold movement keys, and can stop
   when the view goes still. Each frame checks focus and the emergency stop;
-  camera turns are capped per frame and per goal; keys are always released.
+  camera turns are capped at 60 per frame and 2400 per goal; keys are always released.
   Results include `centre_crossings` and a `gain_hint`. See
   [reflex mode](docs/reflex-mode.md).
 - **Smaller images:** `view_max_width` on `play_step`, `play_sequence` and

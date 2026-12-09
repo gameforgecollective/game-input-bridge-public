@@ -15,7 +15,7 @@ from PIL import Image, ImageChops, ImageStat
 MAX_REFLEX_MS = 2000
 MAX_REFLEX_HZ = 60
 MAX_TURN_PER_FRAME = 60
-MAX_TURN_PER_GOAL = 600
+MAX_TURN_PER_GOAL = 2400  # per axis; each frame stays capped at MAX_TURN_PER_FRAME
 LOST_AFTER_S = 0.25
 STILL_AFTER_S = 0.25
 STILL_CHANGED_PERCENT = 0.5   # under this share of changed pixels counts as still

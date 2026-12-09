@@ -48,7 +48,7 @@ Either part can be used alone: a target without keys, or keys with
 | Longest goal | 2000 ms |
 | Reaction rate | at most 60 per second |
 | Camera turn per frame | at most 60 pixels per axis |
-| Camera turn per goal | at most 600 pixels per axis, as for `move_mouse` |
+| Camera turn per goal | at most 2400 pixels per axis; how far that turns depends on the game's sensitivity (150 degrees in the test window). `move_mouse` keeps its own 600 |
 | Target lost | the goal stops after about 0.25 s without the target |
 | Focus | checked every frame; on any change the goal stops |
 | Emergency stop | pointer in the top-left corner, checked every frame |
@@ -84,6 +84,9 @@ the mouse (see the [Linux field test](linux-field-test.md)):
 - 59.5 to 59.9 reactions per second.
 - The target went from 73% of the way to the edge to 8% in 0.13 s, then
   stayed within 4% of centre while moving at 12 degrees a second.
+- With the earlier 600 per-goal limit, that goal stopped at the limit after
+  1.39 s; with 2400 it followed for the full 2 seconds, using 723, and stayed
+  within 3% of centre.
 - Walking into a wall with `stop_when_still` stopped 0.33 s after reaching it.
 
 ## Speed
